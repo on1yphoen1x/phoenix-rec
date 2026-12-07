@@ -69,5 +69,5 @@ jobs:
             --notes "Download EmberSetup.exe and open it. If Windows says it protected your PC, click More info, then Run anyway." \
             --target "${{ github.sha }}" --latest=false
           gh release list --limit 100 --json tagName --jq '.[].tagName' \
-            | grep '^windows-build-' | grep -v "^$tag$" \
+            | { grep '^windows-build-' || true; } | { grep -v "^$tag$" || true; } \
             | xargs -r -I{} gh release delete {} --yes --cleanup-tag
