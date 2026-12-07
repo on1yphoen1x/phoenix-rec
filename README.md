@@ -11,7 +11,7 @@ Game clipping for macOS. Ember has a main window for browsing your clips and scr
 - Shared copies are shrunk to 1080p at 6 Mbps with game and mic audio mixed, about half the size; saved clips stay full quality (toggle in Settings)
 - No ads, no analytics, nothing leaves the Mac unless you press Copy Link
 
-Requires macOS 15 Sequoia or later.
+Requires macOS 15 Sequoia or later. There is also [Ember for Windows](windows/README.md).
 
 ## Install
 

@@ -3,7 +3,13 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
   pull_request:
+    paths-ignore:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
   workflow_dispatch:
 
 permissions:
@@ -78,5 +84,5 @@ jobs:
             --notes-file .github/release-notes.md \
             --target "${{ github.sha }}" --latest
           gh release list --limit 100 --json tagName --jq '.[].tagName' \
-            | grep -v "^build-${{ github.run_number }}$" \
+            | grep -v "^build-${{ github.run_number }}$" | grep -v '^windows-build-' \
             | xargs -I{} gh release delete {} --yes --cleanup-tag

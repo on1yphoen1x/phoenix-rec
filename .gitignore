@@ -3,3 +3,7 @@ build/
 node_modules/
 .DS_Store
 .wrangler/
+windows/**/bin/
+windows/**/obj/
+publish/
+dist/

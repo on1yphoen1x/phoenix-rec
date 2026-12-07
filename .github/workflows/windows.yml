@@ -1,0 +1,73 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish app
+        run: >
+          dotnet publish windows/Ember/Ember.csproj -c Release -o publish
+          -p:Version=1.0.${{ github.run_number }}
+
+      - name: Add ffmpeg
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
+          Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile $zip
+          Expand-Archive $zip "$env:RUNNER_TEMP\ffmpeg"
+          $bin = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          New-Item -ItemType Directory publish\ffmpeg -Force | Out-Null
+          Copy-Item $bin.FullName publish\ffmpeg\ffmpeg.exe
+          Copy-Item (Join-Path $bin.Directory.Parent.FullName "LICENSE.txt") publish\ffmpeg\LICENSE.txt -ErrorAction SilentlyContinue
+          & publish\ffmpeg\ffmpeg.exe -hide_banner -filters | Select-String ddagrab
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppBuild=${{ github.run_number }}" windows\installer\Ember.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EmberSetup
+          path: dist/EmberSetup.exe
+
+      # Windows releases share the repo with the Mac app. They are never marked
+      # latest, so the Mac updater keeps finding its own release.
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="windows-build-${{ github.run_number }}"
+          gh release create "$tag" dist/EmberSetup.exe \
+            --title "Ember for Windows build ${{ github.run_number }}" \
+            --notes "Download EmberSetup.exe and open it. If Windows says it protected your PC, click More info, then Run anyway." \
+            --target "${{ github.sha }}" --latest=false
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | grep '^windows-build-' | grep -v "^$tag$" \
+            | xargs -r -I{} gh release delete {} --yes --cleanup-tag
