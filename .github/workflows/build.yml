@@ -75,7 +75,7 @@ jobs:
         run: |
           gh release create "build-${{ github.run_number }}" Ember.zip Flint.zip Phoenix.zip \
             --title "Ember build ${{ github.run_number }}" \
-            --notes "Download Ember.zip, unzip it, drag Ember into Applications and open it." \
+            --notes-file .github/release-notes.md \
             --target "${{ github.sha }}" --latest
           gh release list --limit 100 --json tagName --jq '.[].tagName' \
             | grep -v "^build-${{ github.run_number }}$" \

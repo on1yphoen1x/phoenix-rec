@@ -13,6 +13,31 @@ Game clipping for macOS. Ember has a main window for browsing your clips and scr
 
 Requires macOS 15 Sequoia or later.
 
+## Install
+
+1. Download `Ember.zip` from the [latest release](https://github.com/on1yphoen1x/phoenix-rec/releases/latest).
+2. Unzip it and drag Ember into Applications.
+3. Open it. macOS blocks it the first time, so follow the steps below. Then allow Screen Recording when asked.
+
+Ember updates itself, and updates keep both the Gatekeeper approval and the Screen Recording permission.
+
+## Opening it for the first time
+
+Ember is self-signed rather than signed through the Apple Developer Program, so macOS blocks it the first time with a message that Apple could not verify it is free of malware. You only need to allow it once, and updates keep working after that.
+
+1. Open Ember from Applications. When the warning appears, click **Done** (not Move to Bin).
+2. Open the Apple menu > **System Settings** > **Privacy & Security**.
+3. Scroll down to **Security**. Next to the message saying Ember was blocked, click **Open Anyway**.
+4. Enter your Mac password or use Touch ID, then click **Open Anyway** again.
+
+The Open Anyway button only shows for about an hour after the warning. If it's missing, open Ember again and go straight back to Privacy & Security. On macOS 15 and later, right-clicking the app and choosing Open no longer skips the warning.
+
+Or, in Terminal:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Ember.app
+```
+
 ## Building the app
 
 1. Install Xcode from the App Store and XcodeGen: `brew install xcodegen`
