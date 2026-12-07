@@ -84,5 +84,5 @@ jobs:
             --notes-file .github/release-notes.md \
             --target "${{ github.sha }}" --latest
           gh release list --limit 100 --json tagName --jq '.[].tagName' \
-            | grep -v "^build-${{ github.run_number }}$" | grep -v '^windows-build-' \
+            | { grep -v "^build-${{ github.run_number }}$" || true; } | { grep -v '^windows-build-' || true; } \
             | xargs -I{} gh release delete {} --yes --cleanup-tag
