@@ -643,6 +643,7 @@ struct CaptureCard: View {
     @State private var status: String?
     @State private var isUploading = false
     @State private var isHovering = false
+    @State private var isEditing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -720,8 +721,20 @@ struct CaptureCard: View {
                     .disabled(isUploading)
                     .fixedSize()
                 Spacer()
+                if capture.kind.isVideo {
+                    Button {
+                        isEditing = true
+                    } label: {
+                        Image(systemName: "scissors")
+                    }
+                    .buttonStyle(QuietButtonStyle())
+                    .help("Trim or crop")
+                }
                 Menu {
                     Button("Open") { NSWorkspace.shared.open(capture.fileURL) }
+                    if capture.kind.isVideo {
+                        Button("Trim or Crop...") { isEditing = true }
+                    }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([capture.fileURL]) }
                     Divider()
                     Button("Move to Bin", role: .destructive) { controller.trash(capture) }
@@ -732,6 +745,12 @@ struct CaptureCard: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
+        }
+        .sheet(isPresented: $isEditing) {
+            ClipEditor(controller: controller, capture: capture)
+                .environment(\.theme, theme)
+                .tint(theme.accent)
+                .preferredColorScheme(theme.isDark ? .dark : .light)
         }
         .task(id: capture.fileURL) {
             thumbnail = await Library.thumbnail(for: capture, size: CGSize(width: 320, height: 180))
