@@ -53,7 +53,10 @@ enum DiscordCopy {
 
         let asset = AVURLAsset(url: source)
         let duration = try await asset.load(.duration).seconds
-        let height = try await asset.loadTracks(withMediaType: .video).first.map { Int(try await $0.load(.naturalSize).height) } ?? 1080
+        var height = 1080
+        if let track = try await asset.loadTracks(withMediaType: .video).first {
+            height = Int(try await track.load(.naturalSize).height)
+        }
 
         // Clips under the limit that only need their audio mixed keep a high
         // bitrate. Otherwise aim at the limit, and try once more a little lower
