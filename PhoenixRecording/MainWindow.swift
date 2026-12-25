@@ -644,6 +644,7 @@ struct CaptureCard: View {
     @State private var isUploading = false
     @State private var isHovering = false
     @State private var isEditing = false
+    @State private var isCopying = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -710,12 +711,10 @@ struct CaptureCard: View {
             }
 
             HStack(spacing: 6) {
-                Button("Copy") {
-                    Clipboard.copyFile(capture)
-                    flash(capture.kind.isVideo ? "Video copied" : "Image copied")
-                }
-                .buttonStyle(QuietButtonStyle())
-                .fixedSize()
+                Button(isCopying ? "Shrinking..." : "Copy") { copy() }
+                    .buttonStyle(QuietButtonStyle())
+                    .disabled(isCopying)
+                    .fixedSize()
                 Button(isUploading ? "Preparing..." : "Copy Link") { share() }
                     .buttonStyle(QuietButtonStyle())
                     .disabled(isUploading)
@@ -733,6 +732,10 @@ struct CaptureCard: View {
                 Menu {
                     Button("Open") { NSWorkspace.shared.open(capture.fileURL) }
                     if capture.kind.isVideo {
+                        Button("Copy Full Quality") {
+                            Clipboard.copyFile(capture)
+                            flash("Full quality copied")
+                        }
                         Button("Trim or Crop...") { isEditing = true }
                     }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([capture.fileURL]) }
@@ -767,6 +770,18 @@ struct CaptureCard: View {
         if Calendar.current.isDateInToday(date) { return "Today \(time)" }
         if Calendar.current.isDateInYesterday(date) { return "Yesterday \(time)" }
         return date.formatted(.dateTime.day().month(.abbreviated)) + " " + time
+    }
+
+    private func copy() {
+        isCopying = true
+        Task {
+            defer { isCopying = false }
+            do {
+                flash(try await Clipboard.copy(capture))
+            } catch {
+                flash(error.localizedDescription)
+            }
+        }
     }
 
     private func share() {
