@@ -124,6 +124,11 @@ final class Preferences {
         set { defaults.set(Array(newValue).sorted(), forKey: "autoClipApps") }
     }
 
+    var discordLimit: DiscordLimit {
+        get { defaults.object(forKey: "discordLimitMB").flatMap { $0 as? Int }.flatMap(DiscordLimit.init(rawValue:)) ?? .free }
+        set { defaults.set(newValue.rawValue, forKey: "discordLimitMB") }
+    }
+
     var detectsHighlights: Bool {
         get { defaults.object(forKey: "detectsHighlights") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "detectsHighlights") }

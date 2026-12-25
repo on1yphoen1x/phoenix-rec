@@ -405,6 +405,9 @@ final class CaptureController: ObservableObject {
         reloadLibrary()
         if Preferences.shared.copiesAfterCapture {
             Clipboard.copyFile(capture)
+            if capture.kind.isVideo {
+                Task { try? await Clipboard.copy(capture) }
+            }
         }
         resultPanel.show(capture)
     }

@@ -88,6 +88,7 @@ struct ResultView: View {
     @State private var isUploading = false
     @State private var sharedURL: URL?
     @State private var thumbnail: NSImage?
+    @State private var isCopying = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -97,11 +98,34 @@ struct ResultView: View {
                 .onDrag { NSItemProvider(contentsOf: capture.fileURL) ?? NSItemProvider() }
 
             HStack {
-                Button("Copy") {
-                    Clipboard.copyFile(capture)
-                    status = capture.kind.isVideo ? "Video copied" : "Image copied"
+                Button(isCopying ? "Shrinking..." : "Copy") {
+                    isCopying = true
+                    Task {
+                        defer { isCopying = false }
+                        do {
+                            status = try await Clipboard.copy(capture)
+                        } catch {
+                            status = error.localizedDescription
+                        }
+                    }
                 }
+                .disabled(isCopying)
                 .keyboardShortcut("c")
+
+                if capture.kind.isVideo {
+                    Menu {
+                        Button("Copy Full Quality") {
+                            Clipboard.copyFile(capture)
+                            status = "Full quality copied"
+                        }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More copy options")
+                }
 
                 Button(isUploading ? "Preparing..." : "Copy Link") { share() }
                     .disabled(isUploading)

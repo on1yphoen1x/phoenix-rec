@@ -29,18 +29,47 @@ enum ShareCompressor {
     }
 
     static func compress(_ source: URL) async throws -> URL {
-        let asset = AVURLAsset(url: source)
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("share-\(UUID().uuidString).mp4")
+        let duration = try await AVURLAsset(url: source).load(.duration)
+        try await encode(source, to: output, plan: Plan(height: maxHeight, bitrate: bitrate(for: duration), frameRate: nil))
+        return output
+    }
+
+    struct Plan {
+        let height: Int
+        let bitrate: Int
+        let frameRate: Int?
+    }
+
+    // Picks the sharpest settings that fit a byte budget. Spreading a small
+    // budget over fewer pixels and frames looks far clearer than a blocky 1080p60,
+    // so resolution and frame rate step down as the bitrate does.
+    static func plan(forBytes budget: Int, duration: Double, sourceHeight: Int) -> Plan {
+        let seconds = max(1, duration)
+        let total = Int(Double(budget) * 8 * 0.92 / seconds)
+        let audio = total > 1_500_000 ? audioBitrate : 64_000
+        let video = max(250_000, min(12_000_000, total - audio))
+        let height: Int
+        switch video {
+        case 4_500_000...: height = 1080
+        case 2_200_000...: height = 720
+        case 1_000_000...: height = 540
+        default: height = 360
+        }
+        return Plan(height: min(height, sourceHeight), bitrate: video, frameRate: video < 3_000_000 ? 30 : nil)
+    }
+
+    static func encode(_ source: URL, to output: URL, plan: Plan) async throws {
+        let asset = AVURLAsset(url: source)
+        try? FileManager.default.removeItem(at: output)
 
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         let (naturalSize, frameRate) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
-        let duration = try await asset.load(.duration)
-
-        let height = min(maxHeight, Int(naturalSize.height))
+        let height = min(plan.height, Int(naturalSize.height)) & ~1
         let width = (Int(naturalSize.width) * height / Int(naturalSize.height)) & ~1
 
         let reader = try AVAssetReader(asset: asset)
@@ -60,8 +89,8 @@ enum ShareCompressor {
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitrate(for: duration),
-                AVVideoExpectedSourceFrameRateKey: max(30, Int(frameRate.rounded())),
+                AVVideoAverageBitRateKey: plan.bitrate,
+                AVVideoExpectedSourceFrameRateKey: plan.frameRate ?? max(30, Int(frameRate.rounded())),
                 AVVideoMaxKeyFrameIntervalKey: 120,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
             ],
@@ -83,7 +112,7 @@ enum ShareCompressor {
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVSampleRateKey: 48_000,
                 AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: audioBitrate,
+                AVEncoderBitRateKey: plan.bitrate < 1_000_000 ? 64_000 : audioBitrate,
             ])
             writer.add(input)
             audioIn = input
@@ -95,7 +124,8 @@ enum ShareCompressor {
         writer.startSession(atSourceTime: .zero)
 
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await pump(from: videoOut, to: videoIn, label: "video") }
+            let gap = plan.frameRate.map { 1 / Double($0) - 0.002 }
+            group.addTask { await pump(from: videoOut, to: videoIn, label: "video", minimumGap: gap) }
             if let audioOut, let audioIn {
                 group.addTask { await pump(from: audioOut, to: audioIn, label: "audio") }
             }
@@ -109,15 +139,28 @@ enum ShareCompressor {
         if writer.status != .completed {
             throw writer.error ?? CocoaError(.fileWriteUnknown)
         }
-        return output
     }
 
-    private static func pump(from output: AVAssetReaderOutput, to input: AVAssetWriterInput, label: String) async {
+    // With a minimum gap, frames closer together than that are dropped, which
+    // is how a 60 fps clip becomes 30 fps without a separate pass.
+    private static func pump(from output: AVAssetReaderOutput, to input: AVAssetWriterInput,
+                             label: String, minimumGap: Double? = nil) async {
         let queue = DispatchQueue(label: "app.phoenixclips.phoenix.compress.\(label)")
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var lastKept = -Double.infinity
             input.requestMediaDataWhenReady(on: queue) {
                 while input.isReadyForMoreMediaData {
-                    guard let buffer = output.copyNextSampleBuffer(), input.append(buffer) else {
+                    guard let buffer = output.copyNextSampleBuffer() else {
+                        input.markAsFinished()
+                        continuation.resume()
+                        return
+                    }
+                    if let minimumGap {
+                        let time = buffer.presentationTimeStamp.seconds
+                        if time - lastKept < minimumGap { continue }
+                        lastKept = time
+                    }
+                    guard input.append(buffer) else {
                         input.markAsFinished()
                         continuation.resume()
                         return

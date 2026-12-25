@@ -154,6 +154,7 @@ struct SettingsView: View {
     @State private var endpoint = Preferences.shared.uploadEndpoint?.absoluteString ?? ""
     @State private var token = Keychain.read("uploadToken") ?? ""
     @State private var shrinksSharedClips = Preferences.shared.shrinksSharedClips
+    @State private var discordLimit = Preferences.shared.discordLimit
     @State private var sharingSaved = false
     @State private var playsSaveSound = Preferences.shared.playsSaveSound
     @State private var saveSoundName = Preferences.shared.saveSoundName
@@ -323,6 +324,21 @@ struct SettingsView: View {
                 if sharingSaved {
                     Text("Saved").font(.callout).foregroundStyle(.secondary)
                 }
+            }
+        }
+
+        SettingsCard(symbol: "doc.on.clipboard", title: "Copy for Discord",
+                     subtitle: "Copy shrinks clips that are too big to paste into Discord. The saved clip stays full quality") {
+            SettingRow(title: "Keep copied clips under",
+                       detail: "Short clips stay 1080p. Long ones drop to 720p or 30 fps so they stay sharp instead of blocky") {
+                Picker("", selection: $discordLimit) {
+                    ForEach(DiscordLimit.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            .onChange(of: discordLimit) { _, value in
+                Preferences.shared.discordLimit = value
             }
         }
 
